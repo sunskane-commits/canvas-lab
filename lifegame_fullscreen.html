@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フルスクリーン・ライフゲーム (Conway's Game of Life)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #05070c;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    cursor: crosshair;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(10, 15, 28, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 12px;
+    padding: 14px 18px;
+    width: 330px;
+    z-index: 20;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #hud.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-10px);
+  }
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #34d399;
+    letter-spacing: 0.04em;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  button, select {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover, select:hover {
+    background: #334155;
+    border-color: #34d399;
+  }
+  button.primary {
+    background: #059669;
+    border-color: #34d399;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #10b981;
+  }
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-top: 8px;
+    color: #cbd5e1;
+  }
+  .control-row input[type="range"] {
+    width: 145px;
+    accent-color: #34d399;
+  }
+  .stats {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 11px;
+    color: #94a3b8;
+    display: flex;
+    justify-content: space-between;
+  }
+  .hint {
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  #toggle-hud-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<button id="toggle-hud-btn" title="Hキーでも切替できます">パネル表示切替 (H)</button>
+
+<div id="hud">
+  <div class="header-row">
+    <h1>CONWAY'S GAME OF LIFE</h1>
+    <button id="btn-fullscreen" class="primary">全画面表示 (F)</button>
+  </div>
+
+  <div class="btn-group">
+    <button id="btn-play">一時停止 (Space)</button>
+    <button id="btn-step">1世代進める</button>
+    <button id="btn-random">ランダム散布</button>
+    <button id="btn-clear">全消去</button>
+  </div>
+
+  <div class="control-row">
+    <label for="brush-select">クリック配置パターン</label>
+    <select id="brush-select">
+      <option value="pen">ペン（自由描画）</option>
+      <option value="glider">グライダー (Glider)</option>
+      <option value="lwss">軽量級宇宙船 (LWSS)</option>
+      <option value="gun">ゴスパーのグライダー銃</option>
+      <option value="rpentomino">Rペントミノ（長寿種）</option>
+      <option value="pulsar">パルサー（周期3振動子）</option>
+    </select>
+  </div>
+
+  <div class="control-row">
+    <label for="theme-select">カラーテーマ</label>
+    <select id="theme-select">
+      <option value="aurora">オーロラ（年齢グラデーション）</option>
+      <option value="amber">レトロ・アンバー（旧マイコン風）</option>
+      <option value="green">グリーン蛍光管（P31リン光風）</option>
+      <option value="mono">モノクローム（純白）</option>
+    </select>
+  </div>
+
+  <div class="control-row">
+    <label for="cellsize-slider">セルの大きさ</label>
+    <input type="range" id="cellsize-slider" min="2" max="10" value="4">
+  </div>
+
+  <div class="control-row">
+    <label for="fps-slider">進化スピード (FPS)</label>
+    <input type="range" id="fps-slider" min="1" max="60" value="30">
+  </div>
+
+  <div class="stats">
+    <span id="stat-gen">世代: 0</span>
+    <span id="stat-pop">生存セル: 0</span>
+    <span id="stat-grid">0 × 0</span>
+  </div>
+  <div class="hint">
+    左クリック/ドラッグで配置 ・ 上下左右はループ（トーラス宇宙）
+  </div>
+</div>
+
+<canvas id="life-canvas"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('life-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let cellSize = 4;
+  let cols = 0;
+  let rows = 0;
+  let grid = null;      // 現在のセル状態 (0: 死, 1..255: 生存年齢)
+  let nextGrid = null;  // 次世代のセル状態
+  let imgData = null;
+  let buf32 = null;
+
+  let isRunning = true;
+  let generation = 0;
+  let population = 0;
+  let targetFps = 30;
+  let lastFrameTime = 0;
+  let colorTheme = 'aurora';
+
+  // 有名パターンの座標定義
+  const PATTERNS = {
+    glider: [
+      [1,0],[2,1],[0,2],[1,2],[2,2]
+    ],
+    lwss: [
+      [1,0],[4,0],[0,1],[0,2],[4,2],[0,3],[1,3],[2,3],[3,3]
+    ],
+    rpentomino: [
+      [1,0],[2,0],[0,1],[1,1],[1,2]
+    ],
+    pulsar: [
+      [2,0],[3,0],[4,0],[8,0],[9,0],[10,0],
+      [0,2],[5,2],[7,2],[12,2],
+      [0,3],[5,3],[7,3],[12,3],
+      [0,4],[5,4],[7,4],[12,4],
+      [2,5],[3,5],[4,5],[8,5],[9,5],[10,5],
+      [2,7],[3,7],[4,7],[8,7],[9,7],[10,7],
+      [0,8],[5,8],[7,8],[12,8],
+      [0,9],[5,9],[7,9],[12,9],
+      [0,10],[5,10],[7,10],[12,10],
+      [2,12],[3,12],[4,12],[8,12],[9,12],[10,12]
+    ],
+    gun: [
+      [24,0],
+      [22,1],[24,1],
+      [12,2],[13,2],[20,2],[21,2],[34,2],[35,2],
+      [11,3],[15,3],[20,3],[21,3],[34,3],[35,3],
+      [0,4],[1,4],[10,4],[16,4],[20,4],[21,4],
+      [0,5],[1,5],[10,5],[14,5],[16,5],[17,5],[22,5],[24,5],
+      [10,6],[16,6],[24,6],
+      [11,7],[15,7],
+      [12,8],[13,8]
+    ]
+  };
+
+  // カラーパレット事前計算 (ABGR 32bit リトルエンディアン)
+  function packColor(r, g, b) {
+    return (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  const PALETTES = {
+    aurora: new Uint32Array(256),
+    amber: new Uint32Array(256),
+    green: new Uint32Array(256),
+    mono: new Uint32Array(256)
+  };
+
+  function initPalettes() {
+    PALETTES.aurora[0] = packColor(5, 7, 12);
+    PALETTES.amber[0]  = packColor(12, 8, 2);
+    PALETTES.green[0]  = packColor(2, 10, 5);
+    PALETTES.mono[0]   = packColor(8, 10, 15);
+
+    for (let age = 1; age < 256; age++) {
+      const t = Math.min(age / 45, 1.0);
+      // オーロラ: 誕生時は明るいシアン → 成熟するとエメラルド → 長寿は深いバイオレットブルー
+      const r1 = Math.round(56 * (1 - t) + 129 * t);
+      const g1 = Math.round(240 * (1 - t) + 140 * t);
+      const b1 = Math.round(210 * (1 - t) + 248 * t);
+      PALETTES.aurora[age] = packColor(r1, g1, b1);
+
+      // レトロ・アンバー
+      const r2 = Math.round(255 * (1 - t * 0.25));
+      const g2 = Math.round(195 * (1 - t * 0.4));
+      const b2 = Math.round(40 * (1 - t));
+      PALETTES.amber[age] = packColor(r2, g2, b2);
+
+      // グリーン蛍光管
+      const r3 = Math.round(80 * (1 - t));
+      const g3 = Math.round(255 * (1 - t * 0.3));
+      const b3 = Math.round(130 * (1 - t * 0.5));
+      PALETTES.green[age] = packColor(r3, g3, b3);
+
+      // モノクローム
+      const v = Math.round(245 - t * 65);
+      PALETTES.mono[age] = packColor(v, v, v);
+    }
+  }
+  initPalettes();
+
+  // 画面リサイズ・グリッド初期化
+  function initGrid(keepExisting = false) {
+    const newCols = Math.floor(window.innerWidth / cellSize);
+    const newRows = Math.floor(window.innerHeight / cellSize);
+    canvas.width = newCols;
+    canvas.height = newRows;
+
+    const newGrid = new Uint8Array(newCols * newRows);
+    const newNext = new Uint8Array(newCols * newRows);
+
+    if (keepExisting && grid) {
+      const minC = Math.min(cols, newCols);
+      const minR = Math.min(rows, newRows);
+      for (let y = 0; y < minR; y++) {
+        for (let x = 0; x < minC; x++) {
+          newGrid[y * newCols + x] = grid[y * cols + x];
+        }
+      }
+    }
+
+    cols = newCols;
+    rows = newRows;
+    grid = newGrid;
+    nextGrid = newNext;
+    imgData = ctx.createImageData(cols, rows);
+    buf32 = new Uint32Array(imgData.data.buffer);
+
+    document.getElementById('stat-grid').textContent = `${cols} × ${rows}`;
+  }
+
+  // ランダム散布
+  function randomize(density = 0.22) {
+    generation = 0;
+    for (let i = 0; i < grid.length; i++) {
+      grid[i] = Math.random() < density ? 1 : 0;
+    }
+    render();
+  }
+
+  // 全消去
+  function clearGrid() {
+    generation = 0;
+    grid.fill(0);
+    render();
+  }
+
+  // パターン配置（画面端はトーラス接続で折り返し）
+  function stampPattern(patternName, cx, cy) {
+    if (patternName === 'pen') {
+      const idx = ((cy + rows) % rows) * cols + ((cx + cols) % cols);
+      grid[idx] = 1;
+      return;
+    }
+    const coords = PATTERNS[patternName];
+    if (!coords) return;
+    for (const [dx, dy] of coords) {
+      const x = (cx + dx + cols) % cols;
+      const y = (cy + dy + rows) % rows;
+      grid[y * cols + x] = 1;
+    }
+  }
+
+  // 1世代進化計算（高速トーラス境界処理）
+  function step() {
+    let pop = 0;
+    for (let y = 0; y < rows; y++) {
+      const yUp = (y === 0 ? rows - 1 : y - 1) * cols;
+      const yMid = y * cols;
+      const yDown = (y === rows - 1 ? 0 : y + 1) * cols;
+
+      for (let x = 0; x < cols; x++) {
+        const xLeft = (x === 0 ? cols - 1 : x - 1);
+        const xRight = (x === cols - 1 ? 0 : x + 1);
+
+        // 周囲8近傍の生存セル数をカウント
+        const neighbors =
+          (grid[yUp + xLeft] > 0 ? 1 : 0) +
+          (grid[yUp + x] > 0 ? 1 : 0) +
+          (grid[yUp + xRight] > 0 ? 1 : 0) +
+          (grid[yMid + xLeft] > 0 ? 1 : 0) +
+          (grid[yMid + xRight] > 0 ? 1 : 0) +
+          (grid[yDown + xLeft] > 0 ? 1 : 0) +
+          (grid[yDown + x] > 0 ? 1 : 0) +
+          (grid[yDown + xRight] > 0 ? 1 : 0);
+
+        const current = grid[yMid + x];
+        let nextVal = 0;
+
+        if (current > 0) {
+          if (neighbors === 2 || neighbors === 3) {
+            nextVal = current < 255 ? current + 1 : 255;
+            pop++;
+          }
+        } else {
+          if (neighbors === 3) {
+            nextVal = 1;
+            pop++;
+          }
+        }
+        nextGrid[yMid + x] = nextVal;
+      }
+    }
+
+    // バッファ入れ替え
+    const temp = grid;
+    grid = nextGrid;
+    nextGrid = temp;
+
+    generation++;
+    population = pop;
+  }
+
+  // 描画処理
+  function render() {
+    const palette = PALETTES[colorTheme];
+    let pop = 0;
+    for (let i = 0; i < grid.length; i++) {
+      const age = grid[i];
+      if (age > 0) pop++;
+      buf32[i] = palette[age];
+    }
+    population = pop;
+    ctx.putImageData(imgData, 0, 0);
+
+    document.getElementById('stat-gen').textContent = `世代: ${generation}`;
+    document.getElementById('stat-pop').textContent = `生存セル: ${population.toLocaleString()}`;
+  }
+
+  // アニメーションループ
+  function loop(timestamp) {
+    requestAnimationFrame(loop);
+    if (!isRunning) return;
+
+    const interval = 1000 / targetFps;
+    if (timestamp - lastFrameTime >= interval) {
+      lastFrameTime = timestamp - ((timestamp - lastFrameTime) % interval);
+      step();
+      render();
+    }
+  }
+
+  // マウス操作（クリック＆ドラッグで配置）
+  let isDrawing = false;
+  function handlePointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * cols);
+    const y = Math.floor(((e.clientY - rect.top) / rect.height) * rows);
+    const brush = document.getElementById('brush-select').value;
+    stampPattern(brush, x, y);
+    render();
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    isDrawing = true;
+    handlePointer(e);
+  });
+  window.addEventListener('mouseup', () => {
+    isDrawing = false;
+  });
+  canvas.addEventListener('mousemove', (e) => {
+    if (!isDrawing) return;
+    const brush = document.getElementById('brush-select').value;
+    if (brush === 'pen') {
+      handlePointer(e);
+    }
+  });
+
+  // UIコントロールイベント
+  const btnPlay = document.getElementById('btn-play');
+  function togglePlay() {
+    isRunning = !isRunning;
+    btnPlay.textContent = isRunning ? '一時停止 (Space)' : '再開 (Space)';
+  }
+  btnPlay.addEventListener('click', togglePlay);
+
+  document.getElementById('btn-step').addEventListener('click', () => {
+    if (isRunning) togglePlay();
+    step();
+    render();
+  });
+
+  document.getElementById('btn-random').addEventListener('click', () => {
+    randomize(0.22);
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    clearGrid();
+  });
+
+  document.getElementById('theme-select').addEventListener('change', (e) => {
+    colorTheme = e.target.value;
+    render();
+  });
+
+  document.getElementById('cellsize-slider').addEventListener('input', (e) => {
+    cellSize = parseInt(e.target.value, 10);
+    initGrid(true);
+    render();
+  });
+
+  document.getElementById('fps-slider').addEventListener('input', (e) => {
+    targetFps = parseInt(e.target.value, 10);
+  });
+
+  // フルスクリーン切り替え
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+
+  // 操作パネルの表示・非表示
+  const hud = document.getElementById('hud');
+  function toggleHud() {
+    hud.classList.toggle('hidden');
+  }
+  document.getElementById('toggle-hud-btn').addEventListener('click', toggleHud);
+
+  // キーボードショートカット
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
+    } else if (e.key === 'h' || e.key === 'H') {
+      toggleHud();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    initGrid(true);
+    render();
+  });
+
+  // 初期起動
+  initGrid(false);
+  randomize(0.22);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

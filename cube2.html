@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>シンプル 3D ルービックキューブ（履歴・逆回転付き）</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #1e1e24;
+      color: #f0f0f0;
+      font-family: sans-serif;
+    }
+    #guide {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 12px 16px;
+      border-radius: 8px;
+      line-height: 1.6;
+      pointer-events: none;
+    }
+    #controls {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 12px 16px;
+      border-radius: 10px;
+      width: max-content;
+      max-width: 95vw;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+    }
+    button {
+      padding: 7px 12px;
+      font-size: 13px;
+      border: none;
+      border-radius: 6px;
+      background: #3a7bd5;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #4f8fe6;
+    }
+    button.ccw-btn {
+      background: #2e8b57;
+    }
+    button.ccw-btn:hover {
+      background: #3aa76a;
+    }
+    button.sub-btn {
+      background: #5c6b73;
+    }
+    button.sub-btn:hover {
+      background: #73848d;
+    }
+    button.undo-btn {
+      background: #d97724;
+    }
+    button.undo-btn:hover {
+      background: #ec8a36;
+    }
+    button:disabled {
+      background: #444 !important;
+      color: #888;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div id="guide">
+    <strong>3D ルービックキューブ</strong><br />
+    ・ドラッグ：視点を自由に回転<br />
+    ・ボタン：各面を時計回り(↻) / 反時計回り(↺)に回転<br />
+    <span id="status">状態: 初期状態（履歴: 0手）</span>
+  </div>
+
+  <div id="controls">
+    <!-- 1段目：時計回り（通常回転） -->
+    <div class="btn-row">
+      <button onclick="rotateFace('U', -1, '上面を時計回りに回転')">上面 ↻</button>
+      <button onclick="rotateFace('D',  1, '下面を時計回りに回転')">下面 ↻</button>
+      <button onclick="rotateFace('L',  1, '左面を時計回りに回転')">左面 ↻</button>
+      <button onclick="rotateFace('R', -1, '右面を時計回りに回転')">右面 ↻</button>
+      <button onclick="rotateFace('F', -1, '前面を時計回りに回転')">前面 ↻</button>
+      <button onclick="rotateFace('B',  1, '背面を時計回りに回転')">背面 ↻</button>
+    </div>
+
+    <!-- 2段目：反時計回り（逆回転） -->
+    <div class="btn-row">
+      <button class="ccw-btn" onclick="rotateFace('U',  1, '上面を反時計回りに回転')">上面 ↺</button>
+      <button class="ccw-btn" onclick="rotateFace('D', -1, '下面を反時計回りに回転')">下面 ↺</button>
+      <button class="ccw-btn" onclick="rotateFace('L', -1, '左面を反時計回りに回転')">左面 ↺</button>
+      <button class="ccw-btn" onclick="rotateFace('R',  1, '右面を反時計回りに回転')">右面 ↺</button>
+      <button class="ccw-btn" onclick="rotateFace('F',  1, '前面を反時計回りに回転')">前面 ↺</button>
+      <button class="ccw-btn" onclick="rotateFace('B', -1, '背面を反時計回りに回転')">背面 ↺</button>
+    </div>
+
+    <!-- 3段目：履歴操作・シャッフル・リセット -->
+    <div class="btn-row">
+      <button id="undoBtn" class="undo-btn" onclick="undoMove()" disabled>1手戻す（履歴: 0）</button>
+      <button class="sub-btn" onclick="scrambleCube()">ランダムに混ぜる（10手）</button>
+      <button class="sub-btn" onclick="resetCube()">リセット</button>
+    </div>
+  </div>
+
+  <!-- Three.js と視点操作用 OrbitControls を CDN から読み込み -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 1. シーン・カメラ・レンダラーの準備
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(4.5, 4.0, 5.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    // 2. 6面の色定義（右, 左, 上, 下, 前, 後）
+    const COLORS = {
+      R: 0xd32f2f, // 赤
+      L: 0xf57c00, // オレンジ
+      U: 0xffffff, // 白
+      D: 0xffd600, // 黄
+      F: 0x2e7d32, // 緑
+      B: 0x1565c0, // 青
+      INNER: 0x111111 // 内側の黒い素体
+    };
+
+    const FACE_NAMES = {
+      U: '上面',
+      D: '下面',
+      L: '左面',
+      R: '右面',
+      F: '前面',
+      B: '背面'
+    };
+
+    let cubies = [];
+    let moveHistory = []; // 操作履歴を積む配列
+    let isAnimating = false;
+
+    const statusEl = document.getElementById('status');
+    const undoBtn = document.getElementById('undoBtn');
+
+    // 3. 27個の小キューブを生成する関数
+    function buildCube() {
+      for (const c of cubies) {
+        scene.remove(c);
+      }
+      cubies = [];
+      moveHistory = [];
+
+      const geometry = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          for (let z = -1; z <= 1; z++) {
+            const materials = [
+              new THREE.MeshBasicMaterial({ color: x ===  1 ? COLORS.R : COLORS.INNER }),
+              new THREE.MeshBasicMaterial({ color: x === -1 ? COLORS.L : COLORS.INNER }),
+              new THREE.MeshBasicMaterial({ color: y ===  1 ? COLORS.U : COLORS.INNER }),
+              new THREE.MeshBasicMaterial({ color: y === -1 ? COLORS.D : COLORS.INNER }),
+              new THREE.MeshBasicMaterial({ color: z ===  1 ? COLORS.F : COLORS.INNER }),
+              new THREE.MeshBasicMaterial({ color: z === -1 ? COLORS.B : COLORS.INNER })
+            ];
+
+            const mesh = new THREE.Mesh(geometry, materials);
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
+            cubies.push(mesh);
+          }
+        }
+      }
+      updateHistoryUI();
+    }
+
+    buildCube();
+
+    // 4. 指定した面を 90度回転させる処理
+    function rotateFaceOnce(face, dir, durationMs = 280) {
+      return new Promise((resolve) => {
+        let axis = 'y';
+        let filterFn = (p) => Math.round(p.y) === 1;
+
+        if (face === 'U') { axis = 'y'; filterFn = (p) => Math.round(p.y) ===  1; }
+        if (face === 'D') { axis = 'y'; filterFn = (p) => Math.round(p.y) === -1; }
+        if (face === 'R') { axis = 'x'; filterFn = (p) => Math.round(p.x) ===  1; }
+        if (face === 'L') { axis = 'x'; filterFn = (p) => Math.round(p.x) === -1; }
+        if (face === 'F') { axis = 'z'; filterFn = (p) => Math.round(p.z) ===  1; }
+        if (face === 'B') { axis = 'z'; filterFn = (p) => Math.round(p.z) === -1; }
+
+        const targetCubies = cubies.filter((c) => filterFn(c.position));
+
+        const pivot = new THREE.Group();
+        scene.add(pivot);
+        for (const c of targetCubies) {
+          pivot.attach(c);
+        }
+
+        const targetAngle = (Math.PI / 2) * dir;
+        const startTime = performance.now();
+
+        function step(now) {
+          const elapsed = now - startTime;
+          const t = Math.min(elapsed / durationMs, 1);
+          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+          pivot.rotation[axis] = targetAngle * eased;
+
+          if (t < 1) {
+            requestAnimationFrame(step);
+          } else {
+            pivot.rotation[axis] = targetAngle;
+            pivot.updateMatrixWorld();
+
+            for (const c of targetCubies) {
+              scene.attach(c);
+              c.position.set(
+                Math.round(c.position.x),
+                Math.round(c.position.y),
+                Math.round(c.position.z)
+              );
+            }
+            scene.remove(pivot);
+            resolve();
+          }
+        }
+
+        requestAnimationFrame(step);
+      });
+    }
+
+    // 通常の回転ボタン用（履歴に追加する）
+    window.rotateFace = async function (face, dir, label) {
+      if (isAnimating) return;
+      isAnimating = true;
+      setButtonsDisabled(true);
+      statusEl.textContent = `解説: ${label}`;
+
+      await rotateFaceOnce(face, dir, 280);
+      moveHistory.push({ face, dir });
+
+      isAnimating = false;
+      setButtonsDisabled(false);
+    };
+
+    // 1手戻す処理（履歴の末尾を取り出して逆方向に回す）
+    window.undoMove = async function () {
+      if (isAnimating || moveHistory.length === 0) return;
+      isAnimating = true;
+      setButtonsDisabled(true);
+
+      const last = moveHistory.pop();
+      const reverseDir = last.dir * -1;
+      statusEl.textContent = `解説: 「${FACE_NAMES[last.face]}」の回転を1手戻しました`;
+
+      await rotateFaceOnce(last.face, reverseDir, 260);
+
+      isAnimating = false;
+      setButtonsDisabled(false);
+    };
+
+    // ランダムに 10手混ぜる（履歴にも記録する）
+    window.scrambleCube = async function () {
+      if (isAnimating) return;
+      isAnimating = true;
+      setButtonsDisabled(true);
+      statusEl.textContent = '状態: ランダムに混ぜています...';
+
+      const faces = ['U', 'D', 'L', 'R', 'F', 'B'];
+      const dirs = [1, -1];
+
+      for (let i = 0; i < 10; i++) {
+        const f = faces[Math.floor(Math.random() * faces.length)];
+        const d = dirs[Math.floor(Math.random() * dirs.length)];
+        await rotateFaceOnce(f, d, 110);
+        moveHistory.push({ face: f, dir: d });
+      }
+
+      statusEl.textContent = '状態: シャッフル完了（「1手戻す」で逆再生できます）';
+      isAnimating = false;
+      setButtonsDisabled(false);
+    };
+
+    // 初期状態に戻す
+    window.resetCube = function () {
+      if (isAnimating) return;
+      buildCube();
+      statusEl.textContent = '状態: リセットしました（履歴: 0手）';
+    };
+
+    function updateHistoryUI() {
+      undoBtn.textContent = `1手戻す（履歴: ${moveHistory.length}）`;
+      undoBtn.disabled = isAnimating || moveHistory.length === 0;
+    }
+
+    function setButtonsDisabled(flag) {
+      document.querySelectorAll('#controls button').forEach((btn) => {
+        btn.disabled = flag;
+      });
+      if (!flag) {
+        updateHistoryUI();
+      }
+    }
+
+    // ウィンドウサイズ変更への対応
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 描画ループ
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

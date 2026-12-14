@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>太陽系の銀河螺旋軌道シミュレータ (Solar System Helical Motion)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #03050a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(8, 12, 24, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 12px;
+    padding: 14px 18px;
+    width: 345px;
+    z-index: 20;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #hud.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-10px);
+  }
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fbbf24;
+    letter-spacing: 0.04em;
+  }
+  p.subtitle {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-bottom: 12px;
+    line-height: 1.45;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  button {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover {
+    background: #334155;
+    border-color: #fbbf24;
+  }
+  button.primary {
+    background: #d97706;
+    border-color: #fbbf24;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #f59e0b;
+  }
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-top: 8px;
+    color: #cbd5e1;
+  }
+  .control-row input[type="range"] {
+    width: 145px;
+    accent-color: #fbbf24;
+  }
+  .legend {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 10.5px;
+    color: #cbd5e1;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .hint {
+    margin-top: 8px;
+    font-size: 10.5px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  #toggle-hud-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<button id="toggle-hud-btn" title="Hキーでも切替できます">パネル表示切替 (H)</button>
+
+<div id="hud">
+  <div class="header-row">
+    <h1>太陽系の銀河螺旋（ヘリックス）軌道</h1>
+    <button id="btn-fullscreen" class="primary">全画面表示 (F)</button>
+  </div>
+  <p class="subtitle">秒速230kmで銀河を突き進む太陽と、螺旋を描いて追いかける惑星たち</p>
+
+  <div class="btn-group">
+    <button id="btn-pause">一時停止 (Space)</button>
+    <button id="btn-view-angle">斜め視点 (標準)</button>
+    <button id="btn-view-front">進行正面 (従来の平面図)</button>
+    <button id="btn-view-side">真横視点 (純粋な波)</button>
+  </div>
+
+  <div class="control-row">
+    <label for="sun-speed-slider">太陽の銀河進行速度</label>
+    <input type="range" id="sun-speed-slider" min="0" max="150" value="65">
+  </div>
+  <div class="control-row">
+    <label for="orbit-speed-slider">惑星の公転スピード</label>
+    <input type="range" id="orbit-speed-slider" min="10" max="150" value="55">
+  </div>
+  <div class="control-row">
+    <label for="tilt-slider">公転面の傾き（銀河面角）</label>
+    <input type="range" id="tilt-slider" min="0" max="90" value="60">
+  </div>
+  <div class="control-row">
+    <label for="trail-slider">軌跡の長さ</label>
+    <input type="range" id="trail-slider" min="100" max="900" step="50" value="480">
+  </div>
+
+  <div class="legend" id="planet-legend"></div>
+
+  <div class="hint">
+    ドラッグ：カメラ角度を3D回転 ・ ホイール：ズーム<br>
+    「太陽の進行速度」を0にすると従来の太陽中心モデルに戻ります
+  </div>
+</div>
+
+<canvas id="cosmos-canvas"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('cosmos-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let width = canvas.width = window.innerWidth;
+  let height = canvas.height = window.innerHeight;
+
+  // カメラの3D回転角とズーム
+  let yaw = -0.58;     // 水平回転角
+  let pitch = 0.28;    // 仰角
+  let zoom = 1.0;
+
+  // シミュレーションパラメータ
+  let isPaused = false;
+  let time = 0;
+  let sunZ = 0;
+  let sunSpeed = 65;       // 太陽の進行速度
+  let orbitSpeed = 55;     // 惑星の公転速度係数
+  let planeTiltDeg = 60;   // 太陽の進行方向に対する公転面の傾き（実際は約60度）
+  let maxTrail = 480;
+
+  // 背景の遠方恒星（パララックス効果用）
+  const bgStars = [];
+  for (let i = 0; i < 420; i++) {
+    bgStars.push({
+      x: (Math.random() - 0.5) * 3200,
+      y: (Math.random() - 0.5) * 2200,
+      z: (Math.random() - 0.5) * 4000,
+      size: 0.6 + Math.random() * 1.5,
+      alpha: 0.25 + Math.random() * 0.65
+    });
+  }
+
+  // 太陽と惑星データ（見やすさのために距離と速度比を視覚調整）
+  const sun = {
+    name: '太陽',
+    color: '#fbbf24',
+    glow: 'rgba(251, 191, 36, 0.35)',
+    radius: 13,
+    trail: []
+  };
+
+  const planets = [
+    { name: '水星', orbitR: 34,  speed: 4.15, phase: 0.2, radius: 2.8, color: '#94a3b8', trail: [] },
+    { name: '金星', orbitR: 52,  speed: 1.62, phase: 1.8, radius: 4.2, color: '#fde047', trail: [] },
+    { name: '地球', orbitR: 74,  speed: 1.00, phase: 3.1, radius: 4.5, color: '#38bdf8', trail: [], hasMoon: true },
+    { name: '火星', orbitR: 96,  speed: 0.53, phase: 4.7, radius: 3.5, color: '#fb7185', trail: [] },
+    { name: '木星', orbitR: 145, speed: 0.22, phase: 0.9, radius: 8.5, color: '#fdba74', trail: [] },
+    { name: '土星', orbitR: 192, speed: 0.14, phase: 2.5, radius: 7.2, color: '#fef08a', trail: [], hasRing: true },
+    { name: '天王星', orbitR: 235, speed: 0.09, phase: 5.1, radius: 5.2, color: '#67e8f9', trail: [] },
+    { name: '海王星', orbitR: 272, speed: 0.06, phase: 1.2, radius: 5.0, color: '#818cf8', trail: [] }
+  ];
+
+  // 凡例の生成
+  const legendEl = document.getElementById('planet-legend');
+  [sun, ...planets].forEach(p => {
+    const item = document.createElement('span');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="dot" style="background:${p.color}"></span>${p.name}`;
+    legendEl.appendChild(item);
+  });
+
+  // 3D座標 (x, y, z) をカメラ視点の2Dスクリーン座標へ透視投影
+  // 太陽は常にカメラの基準位置付近に追従させ、宇宙空間が後ろへ流れていく表現にする
+  function project(wx, wy, wz) {
+    // 太陽の現在位置を基準とした相対座標
+    const rx = wx;
+    const ry = wy;
+    const rz = wz - sunZ + 120; // 太陽が画面の少し前方に来るように配置
+
+    // Y軸回転 (Yaw)
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const x1 = rx * cosY - rz * sinY;
+    const z1 = rx * sinY + rz * cosY;
+
+    // X軸回転 (Pitch)
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+    const y2 = ry * cosP - z1 * sinP;
+    const z2 = ry * sinP + z1 * cosP;
+
+    // 透視投影（遠近感）
+    const fov = 780 * zoom;
+    const cameraDist = 720;
+    const depth = cameraDist + z2;
+    if (depth < 40) return null; // カメラの背後
+
+    const perspective = fov / depth;
+    return {
+      x: width / 2 + x1 * perspective,
+      y: height / 2 + y2 * perspective,
+      scale: perspective,
+      depth: depth
+    };
+  }
+
+  // 1ステップ更新
+  function update(dt) {
+    const vSun = sunSpeed * 2.4;
+    const vOrb = orbitSpeed * 0.032;
+    const tiltRad = (planeTiltDeg * Math.PI) / 180;
+
+    sunZ += vSun * dt;
+    time += vOrb * dt;
+
+    // 太陽の軌跡を記録
+    sun.trail.push({ x: 0, y: 0, z: sunZ });
+    if (sun.trail.length > maxTrail) {
+      sun.trail.splice(0, sun.trail.length - maxTrail);
+    }
+
+    // 各惑星の3D位置を計算
+    // 太陽の進行方向（+Z軸）に対して、公転面が tiltRad だけ傾いている構造
+    for (const p of planets) {
+      const angle = p.phase + time * p.speed;
+      const localX = Math.cos(angle) * p.orbitR;
+      const localY = Math.sin(angle) * p.orbitR;
+
+      // 進行方向に対する傾きを適用
+      const wx = localX;
+      const wy = localY * Math.sin(tiltRad);
+      const wz = sunZ + localY * Math.cos(tiltRad);
+
+      p.wx = wx;
+      p.wy = wy;
+      p.wz = wz;
+      p.angle = angle;
+
+      p.trail.push({ x: wx, y: wy, z: wz });
+      if (p.trail.length > maxTrail) {
+        p.trail.splice(0, p.trail.length - maxTrail);
+      }
+    }
+  }
+
+  // 描画処理
+  function draw() {
+    // 深い宇宙の背景グラデーション
+    const bgGrad = ctx.createRadialGradient(width / 2, height / 2, 50, width / 2, height / 2, Math.max(width, height) * 0.8);
+    bgGrad.addColorStop(0, '#090e1d');
+    bgGrad.addColorStop(1, '#020308');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 1. 背景の星空（太陽が進むにつれて奥から手前へ流れるパララックス）
+    for (const star of bgStars) {
+      // Z座標をループさせて無限の星空を作る
+      let relZ = (star.z - sunZ * 0.45) % 4000;
+      if (relZ < -2000) relZ += 4000;
+      const p = project(star.x, star.y, sunZ + relZ);
+      if (!p) continue;
+
+      ctx.fillStyle = `rgba(226, 232, 240, ${star.alpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.5, star.size * p.scale * 0.8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. 太陽の進行軸（銀河軌道のガイドライン）
+    const axisStart = project(0, 0, sunZ - 900);
+    const axisEnd = project(0, 0, sunZ + 500);
+    if (axisStart && axisEnd) {
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.14)';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(axisStart.x, axisStart.y);
+      ctx.lineTo(axisEnd.x, axisEnd.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 3. 太陽の光の軌跡を描画
+    drawTrail(sun.trail, sun.color, 3.2, 0.75);
+
+    // 4. 惑星の螺旋軌跡を描画
+    for (const p of planets) {
+      drawTrail(p.trail, p.color, 1.6, 0.7);
+    }
+
+    // 5. 現在の公転リング（薄いガイド円）を描画
+    const tiltRad = (planeTiltDeg * Math.PI) / 180;
+    for (const p of planets) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const lx = Math.cos(a) * p.orbitR;
+        const ly = Math.sin(a) * p.orbitR;
+        const proj = project(lx, ly * Math.sin(tiltRad), sunZ + ly * Math.cos(tiltRad));
+        if (!proj) continue;
+        if (!started) {
+          ctx.moveTo(proj.x, proj.y);
+          started = true;
+        } else {
+          ctx.lineTo(proj.x, proj.y);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // 6. 奥行き（Z深度）順にソートして太陽と惑星を描画（手前の星が奥の星を隠す立体処理）
+    const renderObjects = [];
+
+    const sunProj = project(0, 0, sunZ);
+    if (sunProj) {
+      renderObjects.push({ type: 'sun', proj: sunProj, obj: sun });
+    }
+
+    for (const p of planets) {
+      const proj = project(p.wx, p.wy, p.wz);
+      if (proj) {
+        renderObjects.push({ type: 'planet', proj: proj, obj: p });
+      }
+    }
+
+    // 奥にあるものから先に描く
+    renderObjects.sort((a, b) => b.proj.depth - a.proj.depth);
+
+    for (const item of renderObjects) {
+      const { proj, obj } = item;
+      const r = Math.max(1.5, obj.radius * proj.scale);
+
+      if (item.type === 'sun') {
+        // 太陽のコロナ（強い発光）
+        const grad = ctx.createRadialGradient(proj.x, proj.y, r * 0.2, proj.x, proj.y, r * 4.5);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.2, '#fbbf24');
+        grad.addColorStop(0.55, 'rgba(245, 158, 11, 0.28)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, r * 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 太陽本体
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 土星の環
+        if (obj.hasRing) {
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(-0.35);
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+          ctx.lineWidth = Math.max(1.5, r * 0.45);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 2.3, r * 0.75, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 惑星のグロー
+        const glow = ctx.createRadialGradient(proj.x, proj.y, 0, proj.x, proj.y, r * 2.4);
+        glow.addColorStop(0, obj.color);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, r * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 惑星本体
+        ctx.fillStyle = obj.color;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 地球の周りを回る小さな月
+        if (obj.hasMoon) {
+          const moonAngle = time * 12;
+          const mx = obj.wx + Math.cos(moonAngle) * 11;
+          const my = obj.wy + Math.sin(moonAngle) * 11;
+          const mz = obj.wz;
+          const mProj = project(mx, my, mz);
+          if (mProj) {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(mProj.x, mProj.y, Math.max(1.2, 1.8 * mProj.scale), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  // 3D空間上の軌跡をフェードアウトさせながら描画
+  function drawTrail(trail, color, baseWidth, maxAlpha) {
+    if (trail.length < 2) return;
+    const step = 2; // 描画負荷を抑えつつ滑らかに描く間隔
+    for (let i = step; i < trail.length; i += step) {
+      const p0 = project(trail[i - step].x, trail[i - step].y, trail[i - step].z);
+      const p1 = project(trail[i].x, trail[i].y, trail[i].z);
+      if (!p0 || !p1) continue;
+
+      const ratio = i / trail.length;
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = ratio * maxAlpha;
+      ctx.lineWidth = Math.max(0.6, baseWidth * p1.scale * (0.4 + 0.6 * ratio));
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  // メインループ
+  let lastTimestamp = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - lastTimestamp) / 1000, 0.05);
+    lastTimestamp = now;
+
+    if (!isPaused) {
+      update(dt);
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // マウスドラッグでカメラ回転
+  let isDragging = false;
+  let prevX = 0, prevY = 0;
+
+  canvas.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    prevX = e.clientX;
+    prevY = e.clientY;
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - prevX;
+    const dy = e.clientY - prevY;
+    yaw += dx * 0.006;
+    pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch + dy * 0.006));
+    prevX = e.clientX;
+    prevY = e.clientY;
+  });
+  window.addEventListener('mouseup', () => {
+    isDragging = false;
+  });
+
+  // ホイール・ピンチでズーム
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.08 : 0.92;
+    zoom = Math.max(0.3, Math.min(3.5, zoom * factor));
+  }, { passive: false });
+
+  // UIコントロールイベント
+  const btnPause = document.getElementById('btn-pause');
+  function togglePause() {
+    isPaused = !isPaused;
+    btnPause.textContent = isPaused ? '再開 (Space)' : '一時停止 (Space)';
+  }
+  btnPause.addEventListener('click', togglePause);
+
+  document.getElementById('btn-view-angle').addEventListener('click', () => {
+    yaw = -0.58;
+    pitch = 0.28;
+    zoom = 1.0;
+  });
+
+  document.getElementById('btn-view-front').addEventListener('click', () => {
+    // 太陽の進行方向（正面）から見下ろす視点＝従来の平面的な太陽系図と同じ見え方になる
+    yaw = 0.0;
+    pitch = 0.0;
+    zoom = 1.0;
+  });
+
+  document.getElementById('btn-view-side').addEventListener('click', () => {
+    // 真横（90度）から見た視点＝美しいサイン波・螺旋のうねり
+    yaw = -Math.PI / 2;
+    pitch = 0.0;
+    zoom = 0.9;
+  });
+
+  document.getElementById('sun-speed-slider').addEventListener('input', (e) => {
+    sunSpeed = parseFloat(e.target.value);
+  });
+  document.getElementById('orbit-speed-slider').addEventListener('input', (e) => {
+    orbitSpeed = parseFloat(e.target.value);
+  });
+  document.getElementById('tilt-slider').addEventListener('input', (e) => {
+    planeTiltDeg = parseFloat(e.target.value);
+  });
+  document.getElementById('trail-slider').addEventListener('input', (e) => {
+    maxTrail = parseInt(e.target.value, 10);
+  });
+
+  // フルスクリーン・パネル表示切替
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+
+  const hud = document.getElementById('hud');
+  function toggleHud() {
+    hud.classList.toggle('hidden');
+  }
+  document.getElementById('toggle-hud-btn').addEventListener('click', toggleHud);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 'h' || e.key === 'H') toggleHud();
+  });
+
+  window.addEventListener('resize', () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+  });
+
+  // 初期軌道が少し伸びた状態からスタートさせる
+  for (let i = 0; i < 180; i++) {
+    update(0.02);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

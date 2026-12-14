@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>マンデルブロ集合 無限ズーム探検 (Mandelbrot Explorer)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #04050a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+  }
+  canvas.dragging {
+    cursor: grabbing;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(10, 15, 28, 0.80);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 12px;
+    padding: 14px 18px;
+    width: 340px;
+    z-index: 20;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #hud.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-10px);
+  }
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #f472b6;
+    letter-spacing: 0.04em;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  button, select {
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover, select:hover {
+    background: #334155;
+    border-color: #f472b6;
+  }
+  button.primary {
+    background: #db2777;
+    border-color: #f472b6;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #ec4899;
+  }
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-top: 8px;
+    color: #cbd5e1;
+  }
+  .control-row input[type="range"] {
+    width: 145px;
+    accent-color: #f472b6;
+  }
+  .stats {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.5;
+  }
+  .hint {
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  #toggle-hud-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 30;
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #cbd5e1;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  #rendering-badge {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    background: rgba(219, 39, 119, 0.85);
+    color: #fff;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+  }
+  #rendering-badge.active {
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+
+<button id="toggle-hud-btn" title="Hキーでも切替できます">パネル表示切替 (H)</button>
+<div id="rendering-badge">高精細描画中...</div>
+
+<div id="hud">
+  <div class="header-row">
+    <h1>MANDELBROT EXPLORER</h1>
+    <button id="btn-fullscreen" class="primary">全画面表示 (F)</button>
+  </div>
+
+  <div class="btn-group">
+    <button id="btn-reset">全体図へ戻る (R)</button>
+    <button id="btn-zoom-out">2倍引く (-)</button>
+    <button id="btn-cycle">色位相アニメーション</button>
+  </div>
+
+  <div class="control-row">
+    <label for="spot-select">名所ワープ（絶景スポット）</label>
+    <select id="spot-select">
+      <option value="home">全体像（全景）</option>
+      <option value="seahorse">タツノオトシゴの谷 (Seahorse Valley)</option>
+      <option value="elephant">象の谷 (Elephant Valley)</option>
+      <option value="spiral">二重螺旋の銀河 (Double Spiral)</option>
+      <option value="minibrot">ミニ・マンデルブロ (極小の分身)</option>
+      <option value="lightning">稲妻のフィラメント (Tendrils)</option>
+    </select>
+  </div>
+
+  <div class="control-row">
+    <label for="palette-select">カラーパレット</label>
+    <select id="palette-select">
+      <option value="cosmos">コスモス（群青と黄金）</option>
+      <option value="magma">マグマ（灼熱の炎）</option>
+      <option value="aurora">オーロラ（エメラルドと紫）</option>
+      <option value="psychedelic">サイケデリック（虹色スペクトル）</option>
+      <option value="classic">レトロモノクロ（1980年代学術誌風）</option>
+    </select>
+  </div>
+
+  <div class="control-row">
+    <label for="iter-slider">最大計算回数: <span id="iter-val">300</span></label>
+    <input type="range" id="iter-slider" min="100" max="2000" step="50" value="300">
+  </div>
+
+  <div class="stats">
+    <div id="stat-zoom">拡大倍率: 1.0 ×</div>
+    <div id="stat-coords">中心: -0.500000 + 0.000000i</div>
+  </div>
+  <div class="hint">
+    左クリック：その地点を中心に2.5倍拡大 / 右クリック：縮小<br>
+    ドラッグ：視点移動 / ホイール：無段階ズーム
+  </div>
+</div>
+
+<canvas id="mandel-canvas"></canvas>
+
+<script>
+(() => {
+  const canvas = document.getElementById('mandel-canvas');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+
+  // 複素平面上の表示中心とスケール（高さに対する実数幅）
+  let centerX = -0.5;
+  let centerY = 0.0;
+  let scale = 2.6; // 縦方向の表示範囲
+  let maxIter = 300;
+  let paletteName = 'cosmos';
+  let colorOffset = 0;
+  let isCyclingColors = false;
+  let renderTaskId = 0;
+
+  // 有名な絶景スポット座標
+  const SPOTS = {
+    home:      { x: -0.5,              y: 0.0,              scale: 2.6,      iter: 300 },
+    seahorse:  { x: -0.745428,         y: 0.113009,         scale: 0.015,    iter: 600 },
+    elephant:  { x: 0.281717921930775, y: 0.57710528414885, scale: 0.0025,   iter: 800 },
+    spiral:    { x: -0.761574,         y: -0.0847596,       scale: 0.0012,   iter: 900 },
+    minibrot:  { x: -1.768778833,      y: -0.001738996,     scale: 0.00018,  iter: 1000 },
+    lightning: { x: -0.1528,           y: 1.0397,           scale: 0.025,    iter: 500 }
+  };
+
+  // カラーパレット生成（滑らかな連続着色用）
+  function getColor(smoothIter, maxI, palette, offset) {
+    if (smoothIter >= maxI) {
+      return 0xFF050508; // 集合内部は漆黒 (ABGR)
+    }
+
+    // 対数スケールと位相オフセットで美しいグラデーションを作る
+    const t = (Math.log(smoothIter + 1) * 18 + offset) % 256;
+    const phase = (t / 256) * Math.PI * 2;
+    let r = 0, g = 0, b = 0;
+
+    if (palette === 'cosmos') {
+      r = Math.round(127.5 * (1 + Math.cos(phase + 0.0)));
+      g = Math.round(127.5 * (1 + Math.cos(phase + 0.8)));
+      b = Math.round(127.5 * (1 + Math.cos(phase + 2.1)));
+    } else if (palette === 'magma') {
+      const u = (t / 256);
+      r = Math.min(255, Math.round(u * 3 * 255));
+      g = Math.min(255, Math.max(0, Math.round((u - 0.33) * 3 * 255)));
+      b = Math.min(255, Math.max(0, Math.round((u - 0.66) * 3 * 255)));
+    } else if (palette === 'aurora') {
+      r = Math.round(100 * (1 + Math.cos(phase + 2.5)));
+      g = Math.round(127.5 * (1 + Math.cos(phase + 0.2)));
+      b = Math.round(127.5 * (1 + Math.cos(phase + 5.2)));
+    } else if (palette === 'psychedelic') {
+      r = Math.round(127.5 * (1 + Math.sin(phase * 2)));
+      g = Math.round(127.5 * (1 + Math.sin(phase * 2 + 2.094)));
+      b = Math.round(127.5 * (1 + Math.sin(phase * 2 + 4.188)));
+    } else if (palette === 'classic') {
+      // 1980年代の白黒プロッタ・縞模様風
+      const stripe = Math.floor(smoothIter) % 2 === 0 ? 245 : 15;
+      r = g = b = stripe;
+    }
+
+    return (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  // 2段階レンダリング（1回目: 高速粗めプレビュー → 2回目: フル解像度高精細描画）
+  function startRender(fastOnly = false) {
+    renderTaskId++;
+    const currentTask = renderTaskId;
+
+    updateStats();
+
+    // まず粗い解像度（4ピクセル単位）で即座に画面を描く
+    renderPass(4, currentTask, () => {
+      if (fastOnly || currentTask !== renderTaskId) return;
+      // 続いてフル解像度（1ピクセル単位）を分割処理で滑らかに描画
+      document.getElementById('rendering-badge').classList.add('active');
+      renderPassAsync(1, currentTask);
+    });
+  }
+
+  function renderPass(stepSize, taskId, onComplete) {
+    if (taskId !== renderTaskId) return;
+
+    const w = Math.ceil(width / stepSize);
+    const h = Math.ceil(height / stepSize);
+    const imgData = ctx.createImageData(w, h);
+    const buf32 = new Uint32Array(imgData.data.buffer);
+
+    const aspect = width / height;
+    const minX = centerX - (scale * aspect) / 2;
+    const maxY = centerY + scale / 2;
+    const dx = (scale * aspect) / w;
+    const dy = scale / h;
+
+    const log2 = Math.log(2);
+
+    for (let py = 0; py < h; py++) {
+      const cy = maxY - py * dy;
+      const rowOffset = py * w;
+
+      for (let px = 0; px < w; px++) {
+        const cx = minX + px * dx;
+
+        // カージオイド（中心のハート形）と第2円の高速スキップ判定
+        const q = (cx - 0.25) * (cx - 0.25) + cy * cy;
+        if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy ||
+            (cx + 1.0) * (cx + 1.0) + cy * cy <= 0.0625) {
+          buf32[rowOffset + px] = 0xFF050508;
+          continue;
+        }
+
+        let zx = 0.0, zy = 0.0;
+        let zx2 = 0.0, zy2 = 0.0;
+        let iter = 0;
+
+        while (zx2 + zy2 <= 16.0 && iter < maxIter) {
+          zy = 2.0 * zx * zy + cy;
+          zx = zx2 - zy2 + cx;
+          zx2 = zx * zx;
+          zy2 = zy * zy;
+          iter++;
+        }
+
+        let smoothIter = iter;
+        if (iter < maxIter) {
+          // 連続ポテンシャル法による滑らかなグラデーション計算
+          const logZn = Math.log(zx2 + zy2) / 2;
+          const nu = Math.log(logZn / log2) / log2;
+          smoothIter = iter + 1 - nu;
+        }
+
+        buf32[rowOffset + px] = getColor(smoothIter, maxIter, paletteName, colorOffset);
+      }
+    }
+
+    if (stepSize === 1) {
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      // オフスクリーンキャンバス経由で拡大描画
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      off.getContext('2d').putImageData(imgData, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(off, 0, 0, width, height);
+    }
+
+    if (onComplete) onComplete();
+  }
+
+  // フル解像度をUIを固まらせずに数行ずつ高速描画
+  function renderPassAsync(stepSize, taskId) {
+    const w = width;
+    const h = height;
+    const imgData = ctx.createImageData(w, h);
+    const buf32 = new Uint32Array(imgData.data.buffer);
+
+    const aspect = width / height;
+    const minX = centerX - (scale * aspect) / 2;
+    const maxY = centerY + scale / 2;
+    const dx = (scale * aspect) / w;
+    const dy = scale / h;
+    const log2 = Math.log(2);
+
+    let currentY = 0;
+    const chunkRows = 48; // 1フレームあたりに計算する行数
+
+    function processChunk() {
+      if (taskId !== renderTaskId) return;
+
+      const endY = Math.min(currentY + chunkRows, h);
+      for (let py = currentY; py < endY; py++) {
+        const cy = maxY - py * dy;
+        const rowOffset = py * w;
+
+        for (let px = 0; px < w; px++) {
+          const cx = minX + px * dx;
+
+          const q = (cx - 0.25) * (cx - 0.25) + cy * cy;
+          if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy ||
+              (cx + 1.0) * (cx + 1.0) + cy * cy <= 0.0625) {
+            buf32[rowOffset + px] = 0xFF050508;
+            continue;
+          }
+
+          let zx = 0.0, zy = 0.0;
+          let zx2 = 0.0, zy2 = 0.0;
+          let iter = 0;
+
+          while (zx2 + zy2 <= 16.0 && iter < maxIter) {
+            zy = 2.0 * zx * zy + cy;
+            zx = zx2 - zy2 + cx;
+            zx2 = zx * zx;
+            zy2 = zy * zy;
+            iter++;
+          }
+
+          let smoothIter = iter;
+          if (iter < maxIter) {
+            const logZn = Math.log(zx2 + zy2) / 2;
+            const nu = Math.log(logZn / log2) / log2;
+            smoothIter = iter + 1 - nu;
+          }
+
+          buf32[rowOffset + px] = getColor(smoothIter, maxIter, paletteName, colorOffset);
+        }
+      }
+
+      currentY = endY;
+      if (currentY < h) {
+        requestAnimationFrame(processChunk);
+      } else {
+        ctx.putImageData(imgData, 0, 0);
+        document.getElementById('rendering-badge').classList.remove('active');
+      }
+    }
+
+    requestAnimationFrame(processChunk);
+  }
+
+  function updateStats() {
+    const zoomFactor = 2.6 / scale;
+    const zoomStr = zoomFactor >= 1e6
+      ? zoomFactor.toExponential(2)
+      : zoomFactor.toLocaleString(undefined, { maximumFractionDigits: 1 });
+    document.getElementById('stat-zoom').textContent = `拡大倍率: ${zoomStr} ×`;
+
+    const sign = centerY >= 0 ? '+' : '-';
+    document.getElementById('stat-coords').textContent =
+      `中心: ${centerX.toFixed(10)} ${sign} ${Math.abs(centerY).toFixed(10)}i`;
+  }
+
+  // スクリーン座標を複素座標へ変換
+  function screenToComplex(sx, sy) {
+    const aspect = width / height;
+    const cx = centerX + ((sx / width) - 0.5) * (scale * aspect);
+    const cy = centerY - ((sy / height) - 0.5) * scale;
+    return { x: cx, y: cy };
+  }
+
+  // マウス操作（ドラッグ移動・クリックズーム・ホイールズーム）
+  let isDragging = false;
+  let dragMoved = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) {
+      isDragging = true;
+      dragMoved = false;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      canvas.classList.add('dragging');
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dxPx = e.clientX - lastMouseX;
+    const dyPx = e.clientY - lastMouseY;
+    if (Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) {
+      dragMoved = true;
+    }
+    if (dragMoved) {
+      const aspect = width / height;
+      centerX -= (dxPx / width) * (scale * aspect);
+      centerY += (dyPx / height) * scale;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      startRender(true); // ドラッグ中は高速プレビュー
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (isDragging) {
+      isDragging = false;
+      canvas.classList.remove('dragging');
+      if (dragMoved) {
+        startRender(false); // ドラッグ終了後に高精細描画
+      } else if (e.button === 0) {
+        // 左クリックでその場所を中心に2.5倍拡大
+        const target = screenToComplex(e.clientX, e.clientY);
+        centerX = target.x;
+        centerY = target.y;
+        scale /= 2.5;
+        startRender(false);
+      }
+    }
+  });
+
+  // 右クリックで縮小
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const target = screenToComplex(e.clientX, e.clientY);
+    centerX = target.x;
+    centerY = target.y;
+    scale *= 2.5;
+    startRender(false);
+  });
+
+  // マウスホイール（トラックパッドのピンチ・スクロール）で無段階ズーム
+  let wheelTimer = null;
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const before = screenToComplex(e.clientX, e.clientY);
+    const zoomFactor = e.deltaY < 0 ? 0.82 : 1.22;
+    scale *= zoomFactor;
+    const after = screenToComplex(e.clientX, e.clientY);
+
+    // カーソル位置がズレないように中心を補正
+    centerX += (before.x - after.x);
+    centerY += (before.y - after.y);
+
+    startRender(true);
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => startRender(false), 160);
+  }, { passive: false });
+
+  // UIイベント
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    const s = SPOTS.home;
+    centerX = s.x; centerY = s.y; scale = s.scale; maxIter = s.iter;
+    document.getElementById('iter-slider').value = maxIter;
+    document.getElementById('iter-val').textContent = maxIter;
+    document.getElementById('spot-select').value = 'home';
+    startRender(false);
+  });
+
+  document.getElementById('btn-zoom-out').addEventListener('click', () => {
+    scale *= 2.0;
+    startRender(false);
+  });
+
+  const btnCycle = document.getElementById('btn-cycle');
+  btnCycle.addEventListener('click', () => {
+    isCyclingColors = !isCyclingColors;
+    btnCycle.classList.toggle('primary', isCyclingColors);
+  });
+
+  document.getElementById('spot-select').addEventListener('change', (e) => {
+    const s = SPOTS[e.target.value];
+    if (!s) return;
+    centerX = s.x;
+    centerY = s.y;
+    scale = s.scale;
+    maxIter = s.iter;
+    document.getElementById('iter-slider').value = maxIter;
+    document.getElementById('iter-val').textContent = maxIter;
+    startRender(false);
+  });
+
+  document.getElementById('palette-select').addEventListener('change', (e) => {
+    paletteName = e.target.value;
+    startRender(false);
+  });
+
+  document.getElementById('iter-slider').addEventListener('input', (e) => {
+    maxIter = parseInt(e.target.value, 10);
+    document.getElementById('iter-val').textContent = maxIter;
+    startRender(true);
+  });
+  document.getElementById('iter-slider').addEventListener('change', () => {
+    startRender(false);
+  });
+
+  // フルスクリーン・パネル表示切替
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+
+  const hud = document.getElementById('hud');
+  function toggleHud() {
+    hud.classList.toggle('hidden');
+  }
+  document.getElementById('toggle-hud-btn').addEventListener('click', toggleHud);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 'h' || e.key === 'H') toggleHud();
+    if (e.key === 'r' || e.key === 'R') document.getElementById('btn-reset').click();
+    if (e.key === '-') { scale *= 2.0; startRender(false); }
+  });
+
+  window.addEventListener('resize', () => {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    startRender(false);
+  });
+
+  // 色位相アニメーションループ
+  function animateColors() {
+    if (isCyclingColors) {
+      colorOffset = (colorOffset + 2.5) % 256;
+      renderPass(2, renderTaskId, null);
+    }
+    requestAnimationFrame(animateColors);
+  }
+
+  // 初期起動
+  canvas.width = width;
+  canvas.height = height;
+  startRender(false);
+  requestAnimationFrame(animateColors);
+})();
+</script>
+</body>
+</html>

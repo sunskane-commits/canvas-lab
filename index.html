@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Computer Recreations Collection — コンピュータ・レクリエーション作品集</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #050811;
+    background-image:
+      radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.08), transparent 42%),
+      radial-gradient(circle at 82% 80%, rgba(167, 139, 250, 0.08), transparent 45%);
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    min-height: 100vh;
+    padding: 44px 24px 64px;
+    line-height: 1.6;
+  }
+  .container {
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+  header {
+    text-align: center;
+    margin-bottom: 42px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-size: clamp(24px, 4vw, 34px);
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #f8fafc;
+    margin-bottom: 10px;
+  }
+  .lead {
+    font-size: 14px;
+    color: #94a3b8;
+    max-width: 640px;
+    margin: 0 auto 18px;
+  }
+  .shortcut-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .shortcut-bar span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  kbd {
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 1px 7px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: #f8fafc;
+  }
+
+  /* カードグリッド（PCでは3列×2段、タブレットでは2列、スマホでは1列） */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 22px;
+  }
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: rgba(13, 19, 34, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 16px;
+    padding: 24px;
+    text-decoration: none;
+    color: inherit;
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--accent, #38bdf8);
+    opacity: 0.75;
+    transition: opacity 0.22s ease;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: var(--accent, #38bdf8);
+    background: rgba(17, 25, 45, 0.95);
+    box-shadow: 0 16px 36px -8px var(--glow, rgba(56, 189, 248, 0.25));
+  }
+  .card:hover::before {
+    opacity: 1;
+  }
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    background: rgba(30, 41, 59, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+  .tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    color: var(--accent, #38bdf8);
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #f8fafc;
+    margin-bottom: 8px;
+    letter-spacing: 0.02em;
+  }
+  .desc {
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.65;
+    margin-bottom: 20px;
+  }
+  .card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 14px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    font-size: 12px;
+  }
+  .filename {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #64748b;
+  }
+  .launch {
+    font-weight: 600;
+    color: var(--accent, #38bdf8);
+    transition: transform 0.2s ease;
+  }
+  .card:hover .launch {
+    transform: translateX(3px);
+  }
+  footer {
+    margin-top: 48px;
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge">HTML5 Canvas &amp; JavaScript</div>
+    <h1>Computer Recreations Collection</h1>
+    <p class="lead">数式・アルゴリズム・自然法則が描く美しい動きを、ブラウザ単体でじっくり眺めるインタラクティブ作品集</p>
+    <div class="shortcut-bar">
+      <span><kbd>F</kbd> 全画面表示</span>
+      <span><kbd>H</kbd> 操作パネル切替</span>
+      <span><kbd>Space</kbd> 一時停止 / 再開</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- 1. 重力多体問題シミュレータ -->
+    <a href="nbody.html" class="card" style="--accent: #38bdf8; --glow: rgba(56, 189, 248, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">🪐</div>
+          <span class="tag">天体力学・数値積分</span>
+        </div>
+        <h2>重力多体問題シミュレータ</h2>
+        <p class="desc">万有引力の法則だけで織りなす天体のダンス。奇跡の「8の字三体軌道」や「ピタゴラス三体問題」など、重力と軌跡の美しさを堪能できます。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">nbody.html</span>
+        <span class="launch">開く →</span>
+      </div>
+    </a>
+
+    <!-- 2. 太陽系の銀河螺旋軌道シミュレータ -->
+    <a href="solar_helix.html" class="card" style="--accent: #fbbf24; --glow: rgba(251, 191, 36, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">☀️</div>
+          <span class="tag">3D投影・宇宙運動</span>
+        </div>
+        <h2>太陽系の銀河螺旋軌道</h2>
+        <p class="desc">秒速230kmで銀河系を突き進む太陽と、その周りを螺旋（ヘリックス）を描きながら追いかける8惑星＋月のダイナミックな立体軌道。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">solar_helix.html</span>
+        <span class="launch">開く →</span>
+      </div>
+    </a>
+
+    <!-- 3. マンデルブロ集合 無限ズーム探検 -->
+    <a href="mandelbrot.html" class="card" style="--accent: #f472b6; --glow: rgba(244, 114, 182, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">❄️</div>
+          <span class="tag">複素力学系・フラクタル</span>
+        </div>
+        <h2>マンデルブロ集合 無限ズーム</h2>
+        <p class="desc">たった1行の漸化式から生まれる無限の自己相似宇宙。「タツノオトシゴの谷」や「ミニ・マンデルブロ」への名所ワープと高精細描画を搭載。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">mandelbrot.html</span>
+        <span class="launch">開く →</span>
+      </div>
+    </a>
+
+    <!-- 4. フルスクリーン・ライフゲーム -->
+    <a href="lifegame_fullscreen.html" class="card" style="--accent: #34d399; --glow: rgba(52, 211, 153, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">🧬</div>
+          <span class="tag">セルオートマトン</span>
+        </div>
+        <h2>フルスクリーン・ライフゲーム</h2>
+        <p class="desc">画面全体をピクセル宇宙にする高速ライフゲーム。年齢グラデーション表示や「ゴスパーのグライダー銃」などの名作パターン配置に対応。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">lifegame_fullscreen.html</span>
+        <span class="launch">開く →</span>
+      </div>
+    </a>
+
+    <!-- 5. 迷路生成＆最短ルート探索ビジュアライザ -->
+    <a href="maze_visualizer.html" class="card" style="--accent: #a78bfa; --glow: rgba(167, 139, 250, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">🧭</div>
+          <span class="tag">グラフ探索・アルゴリズム</span>
+        </div>
+        <h2>迷路生成＆最短ルート探索</h2>
+        <p class="desc">穴掘り法やプリム法による迷路の自動生成プロセスと、幅優先探索・A*（エースター）アルゴリズムが最短経路を見破る思考の軌跡を可視化。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">maze_visualizer.html</span>
+        <span class="launch">開く →</span>
+      </div>
+    </a>
+
+    <!-- 6. ボイド群れシミュレーション -->
+    <a href="boids.html" class="card" style="--accent: #2dd4bf; --glow: rgba(45, 212, 191, 0.22);">
+      <div>
+        <div class="card-top">
+          <div class="icon-box">🕊️</div>
+          <span class="tag">創発・群知能</span>
+        </div>
+        <h2>ボイド群れシミュレーション</h2>
+        <p class="desc">「分離・整列・結合」のわずか3つのルールだけで鳥の群れや魚群が生き生きと舞います。エサやり集合や天敵からの逃避アクションも体験可能。</p>
+      </div>
+      <div class="card-footer">
+        <span class="filename">boids.html</span>
+        
